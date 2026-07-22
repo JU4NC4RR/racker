@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rack Orquestator — Monitor de Rack</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">▦</span>
+      <div>
+        <h1 id="rack-name">Rack</h1>
+        <p class="subtitle">Monitor y editor de rack</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="ping-btn" class="btn btn-ok" title="Hacer ping a todas las IPs">◉ Monitorizar</button>
+      <label class="auto-toggle" title="Monitorizar automáticamente cada 15s">
+        <input type="checkbox" id="auto-toggle" /> Auto
+      </label>
+      <span class="sep"></span>
+      <button id="export-btn" class="btn btn-ghost">⭳ Exportar</button>
+      <button id="import-btn" class="btn btn-ghost">⭱ Importar</button>
+      <input type="file" id="import-file" accept="application/json" hidden />
+      <button id="seed-btn" class="btn btn-ghost" title="Cargar configuración de ejemplo">Ejemplo</button>
+      <span class="sep"></span>
+      <label class="units-control">
+        Tamaño (U)
+        <input type="number" id="units-input" min="1" max="48" />
+      </label>
+      <button id="save-rack-btn" class="btn btn-primary">Guardar rack</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Catalog / parts palette -->
+    <aside class="panel catalog">
+      <h2>Piezas</h2>
+      <p class="hint">Arrastra una pieza al rack o pulsa <b>+</b>.</p>
+      <div id="catalog-list" class="catalog-list"></div>
+      <button id="new-part-btn" class="btn btn-ghost new-part">＋ Crear pieza</button>
+    </aside>
+
+    <!-- Rack drawing -->
+    <section class="rack-area">
+      <div class="rack-frame">
+        <div class="rack-top">RACK</div>
+        <div id="rack" class="rack"></div>
+        <div class="rack-bottom"></div>
+      </div>
+    </section>
+
+    <!-- Status / summary -->
+    <aside class="panel status">
+      <h2>Estado</h2>
+      <div id="summary" class="summary"></div>
+      <h3>Piezas instaladas</h3>
+      <ul id="piece-list" class="piece-list"></ul>
+    </aside>
+  </main>
+
+  <!-- Edit piece modal -->
+  <div id="modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-title">Editar pieza</h3>
+        <button id="modal-close" class="icon-btn">✕</button>
+      </div>
+      <form id="piece-form" class="modal-body">
+        <input type="hidden" id="f-id" />
+        <label>Nombre
+          <input type="text" id="f-name" required />
+        </label>
+        <div class="row">
+          <label>Tipo
+            <select id="f-kind"></select>
+          </label>
+          <label>Altura (U)
+            <input type="number" id="f-usize" min="1" max="48" required />
+          </label>
+        </div>
+        <div class="row">
+          <label>Posición (U inferior)
+            <input type="number" id="f-position" min="1" required />
+          </label>
+          <label>Color
+            <input type="color" id="f-color" />
+          </label>
+        </div>
+        <div class="row">
+          <label id="ip-field">IP <span class="tiny">(si no hay nodos)</span>
+            <input type="text" id="f-ip" placeholder="192.168.1.10" />
+          </label>
+          <label>Puertos
+            <input type="number" id="f-ports" min="0" />
+          </label>
+        </div>
+        <label>Estado
+          <select id="f-status">
+            <option value="online">Online</option>
+            <option value="offline">Offline</option>
+            <option value="warning">Aviso</option>
+            <option value="unknown">Desconocido</option>
+          </select>
+        </label>
+
+        <!-- Independent nodes (e.g. each Raspberry Pi with its own IP) -->
+        <div class="nodes-section">
+          <div class="nodes-head">
+            <span>Nodos independientes</span>
+            <button type="button" id="add-node" class="btn btn-ghost btn-sm">＋ Nodo</button>
+          </div>
+          <div id="nodes-list" class="nodes-list"></div>
+          <p class="hint tiny">Cada nodo se monitoriza por su propia IP. El estado de la pieza se calcula a partir de sus nodos.</p>
+        </div>
+
+        <label>Notas
+          <textarea id="f-notes" rows="2"></textarea>
+        </label>
+        <div class="modal-actions">
+          <button type="button" id="f-delete" class="btn btn-danger">Eliminar</button>
+          <button type="submit" class="btn btn-primary">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Create custom part modal -->
+  <div id="cat-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Crear tipo de pieza</h3>
+        <button id="cat-close" class="icon-btn">✕</button>
+      </div>
+      <form id="cat-form" class="modal-body">
+        <label>Nombre
+          <input type="text" id="c-name" required placeholder="p.ej. NAS de 3U" />
+        </label>
+        <div class="row">
+          <label>Altura (U)
+            <input type="number" id="c-usize" min="1" max="48" value="1" required />
+          </label>
+          <label>Color
+            <input type="color" id="c-color" value="#64748b" />
+          </label>
+        </div>
+        <div class="row">
+          <label>Puertos
+            <input type="number" id="c-ports" min="0" value="0" />
+          </label>
+          <label>Nº de nodos
+            <input type="number" id="c-nodes" min="0" max="64" value="0" />
+          </label>
+        </div>
+        <p class="hint tiny">Los "nodos" crean sub-elementos independientes con su propia IP (como el cluster de Raspberry Pi).</p>
+        <div class="modal-actions">
+          <span></span>
+          <button type="submit" class="btn btn-primary">Crear pieza</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

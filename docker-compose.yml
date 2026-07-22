@@ -1,0 +1,28 @@
+services:
+  backend:
+    build: ./backend
+    container_name: rack-backend
+    restart: unless-stopped
+    environment:
+      - DB_PATH=/data/rack.db
+    volumes:
+      - rack-data:/data
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0) if urllib.request.urlopen('http://localhost:8000/api/health').status==200 else sys.exit(1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  frontend:
+    build: ./frontend
+    container_name: rack-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
+volumes:
+  rack-data:
