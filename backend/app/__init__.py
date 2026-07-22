@@ -1,1 +1,0 @@
-"""Wishlist application package."""
